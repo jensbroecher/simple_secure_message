@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Secure Messenger</title>
+
+    <script src="SimpleCrypto.min.js"></script>
+
+    <script src="ssm_app.js"></script>
+
+    <style>
+        * { box-sizing: border-box; }
+        body { background-color: #202124; margin: 0; padding: 0; color: #e8eaed; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+        .app { display: grid; grid-template-columns: 280px 1fr; height: 100vh; }
+        .sidebar { border-right: 1px solid #3c4043; display: flex; flex-direction: column; }
+        .sidebar header { padding: 16px; display: flex; gap: 8px; }
+        .sidebar header input { flex: 1; }
+        .contacts { flex: 1; overflow-y: auto; }
+        .contact { padding: 12px 16px; border-bottom: 1px solid #3c4043; cursor: pointer; }
+        .contact.active { background-color: #2b2c30; }
+        .main { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+        .chat-header { padding: 12px 16px; border-bottom: 1px solid #3c4043; display: flex; justify-content: space-between; align-items: center; }
+        .messages { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+        .msg { display: inline-block; padding: 10px 12px; border-radius: 10px; background: #2f3136; cursor: copy; word-wrap: break-word; overflow-wrap: anywhere; white-space: pre-wrap; align-self: flex-start; }
+        .msg .small { margin-top: 4px; opacity: 0.7; }
+        .msg.out { align-self: flex-end; background: #455a64; text-align: right; }
+        .msg.in { }
+        .msg.copied { outline: 1px dashed #8ab4f8; }
+        .composer { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 12px 16px; border-top: 1px solid #3c4043; }
+        input, textarea, button { background-color: #292a2d; color: #e8eaed; border: none; border-radius: 6px; }
+        input, textarea { padding: 8px; font-size: 16px; }
+        button { padding: 0 16px; height: 36px; background-color: #8ab4f7; color: #202124; cursor: pointer; }
+        .small { font-size: 12px; color: #9aa0a6; }
+        .hidden { display: none; }
+    </style>
+</head>
+
+<body>
+
+    <div class="app">
+        <aside class="sidebar">
+            <header>
+                <input id="new_contact_name" placeholder="New contact name">
+                <button id="add_contact_btn">Add</button>
+            </header>
+            <div class="contacts" id="contacts_list"></div>
+            <div style="padding: 12px; border-top: 1px solid #3c4043; display:flex; gap:8px;">
+                <button id="export_contacts_btn">Export Keys</button>
+                <input id="import_contacts_file" type="file" accept="application/json" class="hidden">
+                <button id="import_contacts_btn">Import Keys</button>
+            </div>
+        </aside>
+        <main class="main">
+            <div class="chat-header">
+                <div>
+                    <strong id="active_contact_name">No contact selected</strong>
+                    <div class="small" style="display:flex; align-items:center; gap:8px;">
+                        <span>Key:</span>
+                        <input id="active_contact_key_input" placeholder="Set contact key" style="width: 320px;" />
+                        <button id="copy_key_btn">Copy Key</button>
+                        <button id="save_key_btn">Save Key</button>
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button id="regen_key_btn">Regenerate Key</button>
+                    <button id="invite_btn">Invite</button>
+                    <button id="join_btn">Join</button>
+                    <button id="rtc_ping_btn">Send Ping</button>
+                    <span id="rtc_dc_state" class="small" style="margin-left:8px; opacity:0.8;">DC: idle</span>
+                    <span id="rtc_last_error" class="small" style="opacity:0.7;"></span>
+                </div>
+            </div>
+            <div id="rtc_panel" style="display:none; padding: 12px 16px; border-bottom:1px solid #3c4043;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <div class="small">Peer Connect (serverless WebRTC with copy-paste signaling)</div>
+                    <button id="rtc_hide_btn">Hide Panel</button>
+                </div>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+                    <div>
+                        <div class="small">Offer (copy to peer)</div>
+                        <textarea id="rtc_offer_out" style="height:120px;"></textarea>
+                    </div>
+                    <div>
+                        <div class="small">Remote Offer (paste from peer)</div>
+                        <textarea id="rtc_offer_in" style="height:120px;"></textarea>
+                    </div>
+                    <div>
+                        <div class="small">Answer (copy to peer)</div>
+                        <textarea id="rtc_answer_out" style="height:120px;"></textarea>
+                    </div>
+                    <div>
+                        <div class="small">Remote Answer (paste from peer)</div>
+                        <textarea id="rtc_answer_in" style="height:120px;"></textarea>
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px; margin-top:8px;">
+                    <button id="create_offer_btn">Create Offer</button>
+                    <button id="create_answer_btn">Create Answer</button>
+                    <button id="accept_answer_btn">Accept Answer</button>
+                    <span id="rtc_status" class="small" style="margin-left:auto;">Disconnected</span>
+                </div>
+            </div>
+            <div class="messages" id="messages"></div>
+            <div class="composer">
+                <input id="composer_input" placeholder="Type a message">
+                <div style="display:flex; gap:8px;">
+                    <button id="send_btn">Send</button>
+                    <button id="paste_encrypted_btn">Paste Encrypted</button>
+                </div>
+            </div>
+            <div id="paste_panel" style="display:none; padding: 12px 16px; border-top:1px solid #3c4043;">
+                <div class="small">Paste received ciphertext here to add as incoming</div>
+                <textarea id="paste_encrypted_input" style="height:120px;"></textarea>
+                <div style="display:flex; gap:8px; margin-top:8px;">
+                    <button id="paste_save_btn">Add Incoming</button>
+                    <button id="paste_cancel_btn">Cancel</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+</body>
+
+</html>
